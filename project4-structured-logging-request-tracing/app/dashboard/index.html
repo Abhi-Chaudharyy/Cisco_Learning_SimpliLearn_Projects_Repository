@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NetPulse · Operations Console</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="pulse" viewBox="0 0 140 36" aria-hidden="true">
+        <polyline points="0,18 36,18 44,6 52,30 60,10 66,22 72,18 140,18" />
+      </svg>
+      <div>
+        <h1>NetPulse</h1>
+        <p class="tagline">network operations console · v3</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span class="storage-chip" title="sqlite:///./netpulse.db"><i></i>sqlite · persistent</span>
+      <span id="health" class="health" data-state="unknown"><i></i><span>checking api</span></span>
+      <span id="clock" class="clock">--:--:-- UTC</span>
+      <a class="docs-link" href="/docs" target="_blank" rel="noopener">swagger ↗</a>
+    </div>
+  </header>
+
+  <section class="stats" aria-label="Fleet summary">
+    <div class="stat"><span class="stat-label">Devices</span><span id="stat-total" class="stat-value">0</span></div>
+    <div class="stat stat-online"><span class="stat-label">Online</span><span id="stat-online" class="stat-value">0</span></div>
+    <div class="stat stat-offline"><span class="stat-label">Offline</span><span id="stat-offline" class="stat-value">0</span></div>
+    <div class="stat stat-alerts"><span class="stat-label">Alerts</span><span id="stat-alerts" class="stat-value">0</span></div>
+    <div class="stat stat-types"><span class="stat-label">Device types</span><span id="stat-types" class="stat-tags">—</span></div>
+  </section>
+
+  <main class="layout">
+    <div class="main-col">
+    <section class="panel rack">
+      <div class="panel-head">
+        <h2><span class="idx">01</span> Device rack</h2>
+        <div class="filters" role="group" aria-label="Filter by type">
+          <button type="button" class="chip is-active" data-filter="all">all</button>
+          <button type="button" class="chip" data-filter="router">router</button>
+          <button type="button" class="chip" data-filter="switch">switch</button>
+          <button type="button" class="chip" data-filter="server">server</button>
+        </div>
+      </div>
+      <ol id="device-list" class="device-list"></ol>
+      <p id="rack-empty" class="empty">Rack is empty. Register a device to bring it online.</p>
+    </section>
+
+    <section class="panel lab">
+      <div class="panel-head">
+        <h2><span class="idx">04</span> Async probe lab</h2>
+        <span class="hint">simulated · 0.2s per probe · no status change</span>
+      </div>
+      <p class="lab-intro">Probe every registered device one after another, then all at once. The server awaits <code>asyncio.sleep</code>, so concurrent waits overlap.</p>
+      <div class="lab-actions">
+        <button type="button" class="btn-ghost" data-mode="sequential">▸ run sequential</button>
+        <button type="button" class="btn-ghost" data-mode="concurrent">⇉ run concurrent</button>
+      </div>
+      <ol id="lab-runs" class="lab-runs"></ol>
+      <p id="lab-empty" class="empty">No runs yet.</p>
+    </section>
+    </div>
+
+    <aside class="side">
+      <section class="panel">
+        <div class="panel-head"><h2><span class="idx">02</span> Register device</h2></div>
+        <form id="register-form" class="form" novalidate>
+          <label>Device ID
+            <input name="device_id" required maxlength="64" placeholder="RTR-101" autocomplete="off">
+          </label>
+          <label>Name
+            <input name="name" required maxlength="120" placeholder="Branch Router" autocomplete="off">
+          </label>
+          <div class="row">
+            <label>Type
+              <select name="device_type">
+                <option value="router">router</option>
+                <option value="switch">switch</option>
+                <option value="server">server</option>
+              </select>
+            </label>
+            <label>Initial status
+              <select name="status">
+                <option value="online">online</option>
+                <option value="offline">offline</option>
+              </select>
+            </label>
+          </div>
+          <label>IPv4 address
+            <input name="ip_address" required placeholder="192.168.10.1" inputmode="decimal" autocomplete="off">
+          </label>
+          <button type="submit" class="btn-primary">Register →</button>
+          <p id="form-error" class="form-error" role="alert"></p>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2><span class="idx">03</span> Event log</h2>
+          <span class="hint">online → offline</span>
+        </div>
+        <ol id="alert-list" class="alert-list"></ol>
+        <p id="alerts-empty" class="empty">No alerts. All links quiet.</p>
+      </section>
+
+      <section class="panel persist">
+        <div class="panel-head">
+          <h2><span class="idx">05</span> Persistence monitor</h2>
+          <span class="hint">netpulse.db</span>
+        </div>
+        <dl class="persist-grid">
+          <dt>storage</dt>
+          <dd>SQLite · survives restart</dd>
+          <dt>snapshot</dt>
+          <dd id="persist-snapshot">—</dd>
+          <dt>restart check</dt>
+          <dd id="persist-verdict" data-state="idle">waiting for a server restart</dd>
+        </dl>
+        <p class="persist-hint">Stop Uvicorn (Ctrl+C) and start it again. When the API comes back, this panel compares the server's data with the last snapshot.</p>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
