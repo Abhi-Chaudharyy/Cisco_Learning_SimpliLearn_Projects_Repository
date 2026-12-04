@@ -1,4 +1,6 @@
-const SNAPSHOT_KEY = "netpulse.v3.snapshot";
+const SNAPSHOT_KEY = "netpulse.v4.snapshot";
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_TRACES = 25;
 
 function loadSnapshot() {
   try {
@@ -19,14 +21,17 @@ const state = {
   snapshot: loadSnapshot(),
   verifyReason: loadSnapshot() ? "page reload" : null,
   verdict: null,
+  traces: [],
+  lastTraceId: null,
 };
 
 const $ = (id) => document.getElementById(id);
 
 class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, requestId) {
     super(message);
     this.status = status;
+    this.requestId = requestId;
   }
 }
 
@@ -38,14 +43,88 @@ function describeError(body, status) {
   return typeof detail === "string" ? detail : `Request failed (HTTP ${status})`;
 }
 
+function generateTraceId() {
+  return `ui-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+}
+
+// The "Next request ID" box is consumed by exactly one user action, then cleared.
+function takeTraceId() {
+  const input = $("trace-next");
+  const wanted = input.value.trim();
+  input.value = "";
+  input.removeAttribute("aria-invalid");
+  if (!wanted) return generateTraceId();
+  if (REQUEST_ID_PATTERN.test(wanted)) return wanted;
+  toast("Invalid request ID · using a generated one", "error");
+  return generateTraceId();
+}
+
+/**
+ * options.trace: label for user-initiated calls; these send X-Request-ID and appear in the trace console.
+ * Background polling is not traced so the console stays readable.
+ */
 async function request(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  const { trace, traceId, ...fetchOptions } = options;
+  const headers = { "Content-Type": "application/json" };
+  if (trace) headers["X-Request-ID"] = traceId || takeTraceId();
+
+  const started = performance.now();
+  const res = await fetch(path, { headers, ...fetchOptions });
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, describeError(body, res.status));
+  const requestId = res.headers.get("X-Request-ID");
+
+  if (trace) {
+    recordTrace({
+      label: trace,
+      method: fetchOptions.method || "GET",
+      path,
+      status: res.status,
+      ms: Math.round(performance.now() - started),
+      requestId,
+      at: new Date().toISOString().slice(11, 19),
+    });
+  }
+  if (!res.ok) throw new ApiError(res.status, describeError(body, res.status), requestId);
   return body;
+}
+
+function recordTrace(entry) {
+  state.lastTraceId = entry.requestId;
+  state.traces = [entry, ...state.traces].slice(0, MAX_TRACES);
+  renderTraces();
+}
+
+function renderTraces() {
+  $("trace-list").replaceChildren(
+    ...state.traces.map((t) => {
+      const item = el("li", "trace-row");
+      item.dataset.outcome = t.status >= 500 ? "error" : t.status >= 400 ? "warn" : "ok";
+      const idButton = el("button", "trace-id", t.requestId || "—");
+      idButton.type = "button";
+      idButton.title = "Copy request ID";
+      idButton.addEventListener("click", () => copyTraceId(t.requestId));
+      item.append(
+        el("span", "trace-time", t.at),
+        el("span", "trace-method", t.method),
+        el("span", "trace-path", t.path),
+        el("span", "trace-status", String(t.status)),
+        el("span", "trace-ms", `${t.ms}ms`),
+        idButton,
+      );
+      return item;
+    }),
+  );
+  $("trace-empty").hidden = state.traces.length > 0;
+}
+
+async function copyTraceId(requestId) {
+  if (!requestId) return;
+  try {
+    await navigator.clipboard.writeText(requestId);
+    toast(`Copied ${requestId} · search for it in the Uvicorn terminal`);
+  } catch {
+    toast(requestId);
+  }
 }
 
 function el(tag, className, text) {
@@ -236,7 +315,7 @@ async function probeDevice(deviceId, button) {
   button.textContent = "probing…";
   const started = performance.now();
   try {
-    const result = await request(probePath(deviceId));
+    const result = await request(probePath(deviceId), { trace: "probe" });
     state.probes[deviceId] = { reachable: result.reachable, ms: Math.round(performance.now() - started) };
     renderDevices();
   } catch (err) {
@@ -255,10 +334,12 @@ async function runLab(mode, buttons) {
   buttons.forEach((b) => (b.disabled = true));
   const started = performance.now();
   try {
+    const labTraceId = takeTraceId();
+    const traced = (id, i) => request(probePath(id), { trace: "lab", traceId: `${labTraceId}-${i}`.slice(0, 64) });
     if (mode === "sequential") {
-      for (const id of ids) await request(probePath(id));
+      for (const [i, id] of ids.entries()) await traced(id, i);
     } else {
-      await Promise.all(ids.map((id) => request(probePath(id))));
+      await Promise.all(ids.map(traced));
     }
     const ms = Math.round(performance.now() - started);
     state.labRuns = [{ mode, ms, count: ids.length }, ...state.labRuns].slice(0, 6);
@@ -305,15 +386,17 @@ async function changeStatus(deviceId, status, button) {
     await request(`/devices/${encodeURIComponent(deviceId)}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
+      trace: "status",
     });
+    const traceId = state.lastTraceId;
     await refresh();
     if (state.alerts.length > alertsBefore) {
-      toast(`ALERT · ${deviceId} offline · status + alert committed in one transaction`, "alert");
+      toast(`ALERT · ${deviceId} offline · trace ${traceId}`, "alert");
     } else {
-      toast(`${deviceId} → ${status}`);
+      toast(`${deviceId} → ${status} · trace ${traceId}`);
     }
   } catch (err) {
-    toast(err.message, "error");
+    toast(err.requestId ? `${err.message} · trace ${err.requestId}` : err.message, "error");
     button.disabled = false;
   }
 }
@@ -335,12 +418,13 @@ function setupForm() {
 
     submit.disabled = true;
     try {
-      const device = await request("/devices", { method: "POST", body: JSON.stringify(payload) });
+      const device = await request("/devices", { method: "POST", body: JSON.stringify(payload), trace: "register" });
       form.reset();
-      toast(`${device.device_id} registered`);
+      toast(`${device.device_id} registered · trace ${state.lastTraceId}`);
       await refresh();
     } catch (err) {
-      errorBox.textContent = err.status === 409 ? `${payload.device_id} already exists (409)` : err.message;
+      const message = err.status === 409 ? `${payload.device_id} already exists (409)` : err.message;
+      errorBox.textContent = err.requestId ? `${message} · trace ${err.requestId}` : message;
       if (err.status === 422) {
         ["device_id", "name", "ip_address"].forEach((field) => {
           if (err.message.includes(field)) form.elements[field].setAttribute("aria-invalid", "true");
@@ -370,6 +454,10 @@ function tickClock() {
 setupForm();
 setupFilters();
 setupLab();
+$("trace-next").addEventListener("input", (event) => {
+  const value = event.target.value.trim();
+  event.target.toggleAttribute("aria-invalid", value !== "" && !REQUEST_ID_PATTERN.test(value));
+});
 tickClock();
 checkHealth();
 refresh();

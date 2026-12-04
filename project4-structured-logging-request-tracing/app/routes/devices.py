@@ -1,3 +1,4 @@
+import structlog
 from fastapi import APIRouter, Depends, status
 
 from app.db.dependencies import get_device_service
@@ -13,6 +14,7 @@ from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
+logger = structlog.get_logger("netpulse.routes")
 
 NOT_FOUND = {404: {"description": "Device not found"}}
 CONFLICT = {409: {"description": "Device with this device_id already exists"}}
@@ -26,6 +28,7 @@ CONFLICT = {409: {"description": "Device with this device_id already exists"}}
     responses=CONFLICT,
 )
 def register_device(payload: DeviceCreate, service: DeviceService = Depends(get_device_service)):
+    logger.info("device_registration_requested", device_id=payload.device_id)
     return service.register(payload)
 
 

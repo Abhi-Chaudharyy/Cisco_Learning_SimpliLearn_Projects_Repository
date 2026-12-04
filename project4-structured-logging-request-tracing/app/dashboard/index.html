@@ -14,10 +14,11 @@
       </svg>
       <div>
         <h1>NetPulse</h1>
-        <p class="tagline">network operations console · v3</p>
+        <p class="tagline">network operations console · v4</p>
       </div>
     </div>
     <div class="topbar-meta">
+      <span class="trace-chip" title="structlog JSON logs · X-Request-ID on every response"><i></i>json logs · traced</span>
       <span class="storage-chip" title="sqlite:///./netpulse.db"><i></i>sqlite · persistent</span>
       <span id="health" class="health" data-state="unknown"><i></i><span>checking api</span></span>
       <span id="clock" class="clock">--:--:-- UTC</span>
@@ -47,6 +48,20 @@
       </div>
       <ol id="device-list" class="device-list"></ol>
       <p id="rack-empty" class="empty">Rack is empty. Register a device to bring it online.</p>
+    </section>
+
+    <section class="panel trace">
+      <div class="panel-head">
+        <h2><span class="idx">06</span> Trace console</h2>
+        <span class="hint">X-Request-ID · click an ID to copy</span>
+      </div>
+      <div class="trace-controls">
+        <label for="trace-next">Next request ID</label>
+        <input id="trace-next" maxlength="64" placeholder="auto (ui-…) · e.g. lab-trace-401" autocomplete="off" spellcheck="false">
+        <p class="trace-help">Used once by your next action (register, set offline, probe), then cleared. Letters, digits, <code>_</code> and <code>-</code>, max 64. Search the Uvicorn terminal for the ID to see every JSON event of that request.</p>
+      </div>
+      <ol id="trace-list" class="trace-list"></ol>
+      <p id="trace-empty" class="empty">No traced requests yet. Register, toggle or probe a device.</p>
     </section>
 
     <section class="panel lab">
