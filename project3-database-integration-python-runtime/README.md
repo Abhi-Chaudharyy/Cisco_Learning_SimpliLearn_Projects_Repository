@@ -1,23 +1,32 @@
-# Project 2: NetPulse - Python Backend Fundamentals
+# Project 3: NetPulse - Database Integration & Python Runtime
 
-Continuation of Project 1. Adds a typed repository Protocol, a collection-based device summary, centralized domain-error handlers, a simulated async probe and a sequential-vs-concurrent asyncio demo.
+Continuation of Project 2. Replaces the in-memory storage with SQLite via SQLAlchemy 2.x, behind the same `DeviceRepository` Protocol. `DeviceService`, routes, exception handlers, summary and probe are unchanged. Data now survives restarts.
 
 ## Structure
 
 ```
 app/
-├── main.py                           # FastAPI app, /health, 404/409 exception handlers, dashboard mount
-├── models.py                         # Pydantic models + IPv4 validation, DeviceSummary, ProbeResult
-├── events.py                         # create_offline_alert()
-├── routes/devices.py                 # HTTP layer (no try/except; errors handled in main.py)
-├── services/device_service.py        # business rules, status transitions, get_device_summary()
-├── services/probe.py                 # simulate_device_probe() (asyncio.sleep only)
-├── repositories/contracts.py         # DeviceRepository Protocol
-├── repositories/device_repository.py # InMemoryDeviceRepository (dict/list)
-└── dashboard/                        # static UI (index.html, styles.css, app.js)
-examples/async_probe_demo.py          # sequential vs asyncio.gather timing
-tests/
+├── main.py                                     # FastAPI app, lifespan create_all, 404/409 handlers, /health
+├── models.py                                   # Pydantic API models (unchanged contract)
+├── events.py                                   # create_offline_alert()
+├── db/database.py                              # engine, Base, SessionLocal, unit_of_work/get_session
+├── db/models.py                                # DeviceRow, AlertRow (ORM tables)
+├── db/dependencies.py                          # get_device_service: one session + repository per request
+├── routes/devices.py                           # HTTP layer (no SQLAlchemy imports)
+├── services/device_service.py                  # business rules (no SQLAlchemy imports)
+├── services/probe.py                           # simulated async probe
+├── repositories/contracts.py                   # DeviceRepository Protocol
+├── repositories/device_repository.py           # InMemoryDeviceRepository (kept for unit tests)
+├── repositories/sqlalchemy_device_repository.py# SQLAlchemyDeviceRepository (used by the API)
+└── dashboard/                                  # static UI
+examples/async_probe_demo.py                    # sequential vs concurrent asyncio
+examples/sqlite_crud_demo.py                    # Create/Read/Update/Delete on a temp DB
+tests/                                          # in-memory + isolated temp-SQLite tests
 ```
+
+## Transactions
+
+`get_session()` owns the transaction: it commits once after the route finishes, rolls back on any exception and always closes the session. Repositories only `add()`/`flush()`. An online → offline change stages the device status and its alert in the same session, so both are committed together or neither is.
 
 ## Endpoints
 
@@ -51,12 +60,21 @@ uvicorn app.main:app --reload
 python -m pytest -q
 ```
 
-## Async demo
+## Demos
 
 ```bash
 python -m examples.async_probe_demo
+python -m examples.sqlite_crud_demo
 ```
 
-## Note: in-memory data resets on restart
+## Persistence
 
-Devices and alerts live only in `InMemoryDeviceRepository` (a dict and a list). Restarting Uvicorn, including an auto-reload after a file save, clears all data. This is expected; persistence arrives in Hands-on 3.
+Data is stored in `./netpulse.db` (created on startup, relative to the folder you run Uvicorn from). It survives restarts and is git-ignored. Tests use a fresh temporary SQLite file each and never touch `netpulse.db`.
+
+## Runtime note: ASGI, Uvicorn and FastAPI
+
+- **Uvicorn** is the ASGI *server*: it accepts HTTP connections and runs the event loop.
+- **FastAPI** is the ASGI *application*: Uvicorn calls it for each request.
+- **ASGI** lets endpoints be `async`, so the simulated probe can `await asyncio.sleep()` while the loop serves other requests.
+- SQLAlchemy here is **synchronous**. Blocking calls must not run on the event loop, so DB routes are plain `def` (FastAPI runs them in a thread pool). The async probe route does its device lookup in a sync dependency for the same reason.
+- The older **WSGI** interface (Flask, classic Django) is synchronous: one request occupies a worker until it returns, with no native `await`.

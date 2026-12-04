@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, status
 
+from app.db.dependencies import get_device_service
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -8,20 +9,10 @@ from app.models import (
     ProbeResult,
     StatusUpdate,
 )
-from app.repositories.device_repository import InMemoryDeviceRepository
 from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
-
-# One shared repository so data survives across requests until the process restarts.
-_repository = InMemoryDeviceRepository()
-_service = DeviceService(_repository)
-
-
-def get_device_service() -> DeviceService:
-    return _service
-
 
 NOT_FOUND = {404: {"description": "Device not found"}}
 CONFLICT = {409: {"description": "Device with this device_id already exists"}}
@@ -59,14 +50,18 @@ def get_device(device_id: str, service: DeviceService = Depends(get_device_servi
     return service.get(device_id)
 
 
+# Sync dependency runs in the thread pool, so the blocking DB lookup stays off the event loop.
+def existing_device_id(device_id: str, service: DeviceService = Depends(get_device_service)) -> str:
+    return service.get(device_id).device_id
+
+
 @router.get(
     "/devices/{device_id}/probe",
     response_model=ProbeResult,
     tags=["devices"],
     responses=NOT_FOUND,
 )
-async def probe_device(device_id: str, service: DeviceService = Depends(get_device_service)):
-    service.get(device_id)
+async def probe_device(device_id: str = Depends(existing_device_id)):
     return await simulate_device_probe(device_id)
 
 

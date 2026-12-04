@@ -14,10 +14,11 @@
       </svg>
       <div>
         <h1>NetPulse</h1>
-        <p class="tagline">network operations console · v2</p>
+        <p class="tagline">network operations console · v3</p>
       </div>
     </div>
     <div class="topbar-meta">
+      <span class="storage-chip" title="sqlite:///./netpulse.db"><i></i>sqlite · persistent</span>
       <span id="health" class="health" data-state="unknown"><i></i><span>checking api</span></span>
       <span id="clock" class="clock">--:--:-- UTC</span>
       <a class="docs-link" href="/docs" target="_blank" rel="noopener">swagger ↗</a>
@@ -103,6 +104,22 @@
         </div>
         <ol id="alert-list" class="alert-list"></ol>
         <p id="alerts-empty" class="empty">No alerts. All links quiet.</p>
+      </section>
+
+      <section class="panel persist">
+        <div class="panel-head">
+          <h2><span class="idx">05</span> Persistence monitor</h2>
+          <span class="hint">netpulse.db</span>
+        </div>
+        <dl class="persist-grid">
+          <dt>storage</dt>
+          <dd>SQLite · survives restart</dd>
+          <dt>snapshot</dt>
+          <dd id="persist-snapshot">—</dd>
+          <dt>restart check</dt>
+          <dd id="persist-verdict" data-state="idle">waiting for a server restart</dd>
+        </dl>
+        <p class="persist-hint">Stop Uvicorn (Ctrl+C) and start it again. When the API comes back, this panel compares the server's data with the last snapshot.</p>
       </section>
     </aside>
   </main>

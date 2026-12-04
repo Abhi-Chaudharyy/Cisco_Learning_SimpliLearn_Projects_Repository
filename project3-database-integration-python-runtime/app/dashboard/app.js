@@ -1,4 +1,25 @@
-const state = { devices: [], alerts: [], summary: null, probes: {}, labRuns: [], filter: "all" };
+const SNAPSHOT_KEY = "netpulse.v3.snapshot";
+
+function loadSnapshot() {
+  try {
+    return JSON.parse(localStorage.getItem(SNAPSHOT_KEY));
+  } catch {
+    return null;
+  }
+}
+
+const state = {
+  devices: [],
+  alerts: [],
+  summary: null,
+  probes: {},
+  labRuns: [],
+  filter: "all",
+  apiUp: null,
+  snapshot: loadSnapshot(),
+  verifyReason: loadSnapshot() ? "page reload" : null,
+  verdict: null,
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -137,11 +158,55 @@ function renderLab() {
   $("lab-empty").hidden = state.labRuns.length > 0;
 }
 
+function renderPersistence() {
+  const snap = state.snapshot;
+  $("persist-snapshot").textContent = snap
+    ? `${snap.deviceIds.length} devices · ${snap.alertCount} alerts · ${snap.at.slice(11, 19)} UTC`
+    : "—";
+
+  const verdictNode = $("persist-verdict");
+  const v = state.verdict;
+  if (!v) return;
+  verdictNode.dataset.state = v.ok ? "ok" : "fail";
+  verdictNode.textContent = v.ok
+    ? `✓ ${v.kept}/${v.expected} devices · ${v.alerts}/${v.expectedAlerts} alerts restored (${v.reason})`
+    : `✗ only ${v.kept}/${v.expected} devices · ${v.alerts}/${v.expectedAlerts} alerts returned (${v.reason})`;
+}
+
+function verifyAgainstSnapshot() {
+  const snap = state.snapshot;
+  if (!state.verifyReason || !snap) return;
+  const ids = new Set(state.devices.map((d) => d.device_id));
+  const kept = snap.deviceIds.filter((id) => ids.has(id)).length;
+  state.verdict = {
+    ok: kept === snap.deviceIds.length && state.alerts.length >= snap.alertCount,
+    kept,
+    expected: snap.deviceIds.length,
+    alerts: state.alerts.length,
+    expectedAlerts: snap.alertCount,
+    reason: state.verifyReason,
+  };
+  if (state.verifyReason === "server restart") {
+    toast(state.verdict.ok ? "Restart check passed · data loaded from SQLite" : "Restart check failed", state.verdict.ok ? "info" : "error");
+  }
+  state.verifyReason = null;
+}
+
+function saveSnapshot() {
+  state.snapshot = {
+    deviceIds: state.devices.map((d) => d.device_id),
+    alertCount: state.alerts.length,
+    at: new Date().toISOString(),
+  };
+  localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(state.snapshot));
+}
+
 function render() {
   renderStats();
   renderDevices();
   renderAlerts();
   renderLab();
+  renderPersistence();
 }
 
 async function refresh() {
@@ -154,9 +219,11 @@ async function refresh() {
     state.devices = devices;
     state.alerts = alerts;
     state.summary = summary;
+    verifyAgainstSnapshot();
+    saveSnapshot();
     render();
   } catch (err) {
-    toast(err.message, "error");
+    if (state.apiUp !== false) toast(err.message, "error");
   }
 }
 
@@ -212,14 +279,23 @@ function setupLab() {
 
 async function checkHealth() {
   const node = $("health");
+  let up = false;
   try {
     const body = await request("/health");
-    node.dataset.state = body.status === "ok" ? "ok" : "down";
+    up = body.status === "ok";
+    node.dataset.state = up ? "ok" : "down";
     node.lastElementChild.textContent = `api ${body.status}`;
   } catch {
     node.dataset.state = "down";
     node.lastElementChild.textContent = "api unreachable";
   }
+  if (state.apiUp === false && up) {
+    state.verifyReason = "server restart";
+    state.apiUp = up;
+    await refresh();
+    return;
+  }
+  state.apiUp = up;
 }
 
 async function changeStatus(deviceId, status, button) {
@@ -232,7 +308,7 @@ async function changeStatus(deviceId, status, button) {
     });
     await refresh();
     if (state.alerts.length > alertsBefore) {
-      toast(`ALERT · ${deviceId} went offline`, "alert");
+      toast(`ALERT · ${deviceId} offline · status + alert committed in one transaction`, "alert");
     } else {
       toast(`${deviceId} → ${status}`);
     }
