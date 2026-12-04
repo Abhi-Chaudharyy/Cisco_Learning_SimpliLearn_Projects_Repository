@@ -1,4 +1,4 @@
-const state = { devices: [], alerts: [], filter: "all" };
+const state = { devices: [], alerts: [], summary: null, probes: {}, labRuns: [], filter: "all" };
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,11 +45,18 @@ function toast(message, kind = "info") {
 }
 
 function renderStats() {
-  const online = state.devices.filter((d) => d.status === "online").length;
-  $("stat-total").textContent = state.devices.length;
-  $("stat-online").textContent = online;
-  $("stat-offline").textContent = state.devices.length - online;
+  const summary = state.summary || { total_devices: 0, online_count: 0, offline_count: 0, device_types: [] };
+  $("stat-total").textContent = summary.total_devices;
+  $("stat-online").textContent = summary.online_count;
+  $("stat-offline").textContent = summary.offline_count;
   $("stat-alerts").textContent = state.alerts.length;
+
+  const types = $("stat-types");
+  if (summary.device_types.length === 0) {
+    types.textContent = "—";
+  } else {
+    types.replaceChildren(...summary.device_types.map((t) => el("span", "type-tag", t)));
+  }
 }
 
 function renderDevices() {
@@ -62,6 +69,15 @@ function renderDevices() {
 
       const main = el("div", "device-main");
       main.append(el("strong", null, device.name), el("span", "device-id", device.device_id));
+      const probe = state.probes[device.device_id];
+      if (probe) {
+        const badge = el("span", "probe-badge", `${probe.reachable ? "reachable" : "unreachable"} · ${probe.ms}ms · simulated`);
+        main.append(badge);
+      }
+
+      const probeBtn = el("button", "probe-btn", "probe");
+      probeBtn.type = "button";
+      probeBtn.addEventListener("click", () => probeDevice(device.device_id, probeBtn));
 
       const next = device.status === "online" ? "offline" : "online";
       const toggle = el("button", "toggle", `set ${next}`);
@@ -73,6 +89,7 @@ function renderDevices() {
         el("span", "device-type", device.device_type),
         main,
         el("code", "device-ip", device.ip_address),
+        probeBtn,
         toggle,
       );
       return item;
@@ -99,21 +116,98 @@ function renderAlerts() {
   $("alerts-empty").hidden = state.alerts.length > 0;
 }
 
+function renderLab() {
+  const slowest = Math.max(1, ...state.labRuns.map((r) => r.ms));
+  $("lab-runs").replaceChildren(
+    ...state.labRuns.map((run) => {
+      const item = el("li", `lab-run lab-${run.mode}`);
+      const bar = el("span", "lab-bar");
+      bar.style.width = `${Math.max(4, (run.ms / slowest) * 100)}%`;
+      const track = el("span", "lab-track");
+      track.append(bar);
+      item.append(
+        el("span", "lab-mode", run.mode),
+        track,
+        el("span", "lab-ms", `${run.ms}ms`),
+        el("span", "lab-meta", `${run.count} probe${run.count === 1 ? "" : "s"}`),
+      );
+      return item;
+    }),
+  );
+  $("lab-empty").hidden = state.labRuns.length > 0;
+}
+
 function render() {
   renderStats();
   renderDevices();
   renderAlerts();
+  renderLab();
 }
 
 async function refresh() {
   try {
-    const [devices, alerts] = await Promise.all([request("/devices"), request("/alerts")]);
+    const [devices, alerts, summary] = await Promise.all([
+      request("/devices"),
+      request("/alerts"),
+      request("/devices/summary"),
+    ]);
     state.devices = devices;
     state.alerts = alerts;
+    state.summary = summary;
     render();
   } catch (err) {
     toast(err.message, "error");
   }
+}
+
+function probePath(deviceId) {
+  return `/devices/${encodeURIComponent(deviceId)}/probe`;
+}
+
+async function probeDevice(deviceId, button) {
+  button.disabled = true;
+  button.textContent = "probing…";
+  const started = performance.now();
+  try {
+    const result = await request(probePath(deviceId));
+    state.probes[deviceId] = { reachable: result.reachable, ms: Math.round(performance.now() - started) };
+    renderDevices();
+  } catch (err) {
+    toast(err.message, "error");
+    button.disabled = false;
+    button.textContent = "probe";
+  }
+}
+
+async function runLab(mode, buttons) {
+  const ids = state.devices.map((d) => d.device_id);
+  if (ids.length === 0) {
+    toast("Register at least one device first", "error");
+    return;
+  }
+  buttons.forEach((b) => (b.disabled = true));
+  const started = performance.now();
+  try {
+    if (mode === "sequential") {
+      for (const id of ids) await request(probePath(id));
+    } else {
+      await Promise.all(ids.map((id) => request(probePath(id))));
+    }
+    const ms = Math.round(performance.now() - started);
+    state.labRuns = [{ mode, ms, count: ids.length }, ...state.labRuns].slice(0, 6);
+    renderLab();
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    buttons.forEach((b) => (b.disabled = false));
+  }
+}
+
+function setupLab() {
+  const buttons = [...document.querySelectorAll(".lab-actions button")];
+  buttons.forEach((button) => {
+    button.addEventListener("click", () => runLab(button.dataset.mode, buttons));
+  });
 }
 
 async function checkHealth() {
@@ -199,6 +293,7 @@ function tickClock() {
 
 setupForm();
 setupFilters();
+setupLab();
 tickClock();
 checkHealth();
 refresh();

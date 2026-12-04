@@ -14,7 +14,7 @@
       </svg>
       <div>
         <h1>NetPulse</h1>
-        <p class="tagline">network operations console</p>
+        <p class="tagline">network operations console · v2</p>
       </div>
     </div>
     <div class="topbar-meta">
@@ -29,9 +29,11 @@
     <div class="stat stat-online"><span class="stat-label">Online</span><span id="stat-online" class="stat-value">0</span></div>
     <div class="stat stat-offline"><span class="stat-label">Offline</span><span id="stat-offline" class="stat-value">0</span></div>
     <div class="stat stat-alerts"><span class="stat-label">Alerts</span><span id="stat-alerts" class="stat-value">0</span></div>
+    <div class="stat stat-types"><span class="stat-label">Device types</span><span id="stat-types" class="stat-tags">—</span></div>
   </section>
 
   <main class="layout">
+    <div class="main-col">
     <section class="panel rack">
       <div class="panel-head">
         <h2><span class="idx">01</span> Device rack</h2>
@@ -45,6 +47,21 @@
       <ol id="device-list" class="device-list"></ol>
       <p id="rack-empty" class="empty">Rack is empty. Register a device to bring it online.</p>
     </section>
+
+    <section class="panel lab">
+      <div class="panel-head">
+        <h2><span class="idx">04</span> Async probe lab</h2>
+        <span class="hint">simulated · 0.2s per probe · no status change</span>
+      </div>
+      <p class="lab-intro">Probe every registered device one after another, then all at once. The server awaits <code>asyncio.sleep</code>, so concurrent waits overlap.</p>
+      <div class="lab-actions">
+        <button type="button" class="btn-ghost" data-mode="sequential">▸ run sequential</button>
+        <button type="button" class="btn-ghost" data-mode="concurrent">⇉ run concurrent</button>
+      </div>
+      <ol id="lab-runs" class="lab-runs"></ol>
+      <p id="lab-empty" class="empty">No runs yet.</p>
+    </section>
+    </div>
 
     <aside class="side">
       <section class="panel">

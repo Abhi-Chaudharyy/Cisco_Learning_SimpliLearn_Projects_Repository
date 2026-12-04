@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 from app.events import create_offline_alert
-from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus
-from app.repositories.device_repository import InMemoryDeviceRepository
+from app.models import (
+    AlertResponse,
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceSummary,
+)
+from app.repositories.contracts import DeviceRepository
 
 
 class DeviceAlreadyExistsError(Exception):
@@ -18,7 +24,7 @@ class DeviceNotFoundError(Exception):
 
 
 class DeviceService:
-    def __init__(self, repository: InMemoryDeviceRepository) -> None:
+    def __init__(self, repository: DeviceRepository) -> None:
         self._repository = repository
 
     def register(self, payload: DeviceCreate) -> DeviceResponse:
@@ -44,3 +50,16 @@ class DeviceService:
 
     def list_alerts(self) -> list[AlertResponse]:
         return self._repository.list_alerts()
+
+    def get_device_summary(self) -> DeviceSummary:
+        devices: list[DeviceResponse] = self._repository.list_devices()
+        status_counts: dict[DeviceStatus, int] = {DeviceStatus.ONLINE: 0, DeviceStatus.OFFLINE: 0}
+        for device in devices:
+            status_counts[device.status] += 1
+        unique_types: set[str] = {device.device_type.value for device in devices}
+        return DeviceSummary(
+            total_devices=len(devices),
+            online_count=status_counts[DeviceStatus.ONLINE],
+            offline_count=status_counts[DeviceStatus.OFFLINE],
+            device_types=sorted(unique_types),
+        )

@@ -65,3 +65,16 @@ class AlertResponse(BaseModel):
     device_id: str
     message: str
     timestamp: datetime
+
+
+class DeviceSummary(BaseModel):
+    total_devices: int
+    online_count: int
+    offline_count: int
+    device_types: list[str]
+
+
+class ProbeResult(BaseModel):
+    device_id: str
+    reachable: bool
+    simulated: bool

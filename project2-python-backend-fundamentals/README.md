@@ -1,20 +1,36 @@
-# Project 1: NetPulse - Network Monitoring Architecture
+# Project 2: NetPulse - Python Backend Fundamentals
 
-Layered FastAPI device-monitoring API (modular monolith) with in-memory storage, an online-to-offline alert, pytest tests and a small operations dashboard.
+Continuation of Project 1. Adds a typed repository Protocol, a collection-based device summary, centralized domain-error handlers, a simulated async probe and a sequential-vs-concurrent asyncio demo.
 
 ## Structure
 
 ```
 app/
-├── main.py                          # FastAPI app, /health, dashboard mount
-├── models.py                        # Pydantic models + IPv4 validation
-├── events.py                        # create_offline_alert()
-├── routes/devices.py                # HTTP layer: endpoints, 404/409 mapping
-├── services/device_service.py       # business rules, status transitions
-├── repositories/device_repository.py# in-memory dict/list storage
-└── dashboard/                       # static UI (index.html, styles.css, app.js)
-tests/test_device_service.py
+├── main.py                           # FastAPI app, /health, 404/409 exception handlers, dashboard mount
+├── models.py                         # Pydantic models + IPv4 validation, DeviceSummary, ProbeResult
+├── events.py                         # create_offline_alert()
+├── routes/devices.py                 # HTTP layer (no try/except; errors handled in main.py)
+├── services/device_service.py        # business rules, status transitions, get_device_summary()
+├── services/probe.py                 # simulate_device_probe() (asyncio.sleep only)
+├── repositories/contracts.py         # DeviceRepository Protocol
+├── repositories/device_repository.py # InMemoryDeviceRepository (dict/list)
+└── dashboard/                        # static UI (index.html, styles.css, app.js)
+examples/async_probe_demo.py          # sequential vs asyncio.gather timing
+tests/
 ```
+
+## Endpoints
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | /devices | 201, 409 duplicate, 422 invalid |
+| GET | /devices | |
+| GET | /devices/summary | totals + sorted unique device types |
+| GET | /devices/{device_id} | 404 if missing |
+| GET | /devices/{device_id}/probe | simulated, no status/alert change |
+| PATCH | /devices/{device_id}/status | online → offline creates one alert |
+| GET | /alerts | |
+| GET | /health | `{"status": "ok"}` |
 
 ## Run
 
@@ -35,4 +51,12 @@ uvicorn app.main:app --reload
 python -m pytest -q
 ```
 
-Data is in memory only and resets whenever the server restarts.
+## Async demo
+
+```bash
+python -m examples.async_probe_demo
+```
+
+## Note: in-memory data resets on restart
+
+Devices and alerts live only in `InMemoryDeviceRepository` (a dict and a list). Restarting Uvicorn, including an auto-reload after a file save, clears all data. This is expected; persistence arrives in Hands-on 3.
