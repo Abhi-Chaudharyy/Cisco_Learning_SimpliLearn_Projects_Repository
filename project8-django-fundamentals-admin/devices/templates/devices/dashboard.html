@@ -1,0 +1,11 @@
+{% extends 'devices/base.html' %}
+{% block content %}
+<section class="metrics" aria-label="Fleet totals">
+<div><span>Total devices</span><strong>{{ counts.total }}</strong></div>
+<div class="online"><span>Online</span><strong>{{ counts.online }}</strong></div>
+<div class="offline"><span>Offline</span><strong>{{ counts.offline }}</strong></div>
+<div><span>Locations</span><strong>{{ counts.locations }}</strong></div></section>
+<div class="section-title"><h2>Devices by location</h2><a href="{% url 'devices:inventory' %}">View inventory &rarr;</a></div>
+{% if sites %}<div class="scroll"><table><thead><tr><th>Location</th><th>Devices</th><th>Online / total</th></tr></thead>
+<tbody>{% for site in sites %}<tr><th><a href="{% url 'devices:inventory' %}?q={{ site.location|urlencode }}">{{ site.location }}</a></th><td>{{ site.total }}</td><td><meter value="{{ site.online }}" max="{{ site.total }}" aria-label="Online devices in {{ site.location }}"></meter> {{ site.online }} / {{ site.total }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="empty">No devices registered.</p>{% endif %}{% endblock %}

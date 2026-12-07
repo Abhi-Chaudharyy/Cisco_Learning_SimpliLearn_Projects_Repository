@@ -1,0 +1,10 @@
+{% extends 'devices/base.html' %}
+{% block title %}Inventory{% endblock %}{% block heading %}Device inventory{% endblock %}
+{% block content %}<form method="get" action="{% url 'devices:inventory' %}">
+<label>Search<input type="search" name="q" value="{{ q }}" placeholder="Name, ID, IP or location"></label>
+<label>Device type<select name="device_type"><option value="">All types</option>{% for kind in types %}<option{% if kind == device_type %} selected{% endif %}>{{ kind }}</option>{% endfor %}</select></label>
+<label>Status<select name="status"><option value="">All statuses</option>{% for choice in statuses %}<option{% if choice == status %} selected{% endif %}>{{ choice }}</option>{% endfor %}</select></label>
+<button type="submit">Apply filters</button><a href="{% url 'devices:inventory' %}">Clear filters</a></form>
+{% if devices %}<div class="scroll" tabindex="0" role="region" aria-label="Device inventory"><table><thead><tr><th>Device ID</th><th>Name</th><th>Type</th><th>IP address</th><th>Status</th><th>Location</th><th>Created</th></tr></thead>
+<tbody>{% for device in devices %}<tr><th class="code">{{ device.device_id }}</th><td>{{ device.device_name }}</td><td>{{ device.device_type }}</td><td class="code">{{ device.ip_address }}</td><td><span class="status {{ device.status|lower }}">{{ device.status }}</span></td><td>{{ device.location }}</td><td>{{ device.created_at|date:'Y-m-d' }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="empty">{% if q or device_type or status %}No devices match your filters.{% else %}No devices registered.{% endif %}</p>{% endif %}{% endblock %}

@@ -1,0 +1,9 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Overview{% endblock %} | NetPulse</title><link rel="stylesheet" href="{% static 'devices/console.css' %}"></head>
+<body><header><nav aria-label="Main navigation"><a class="brand" href="{% url 'devices:dashboard' %}"><span class="mark" aria-hidden="true">N</span>NetPulse</a>
+<a href="{% url 'devices:dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Overview</a>
+<a href="{% url 'devices:inventory' %}" {% if request.resolver_match.url_name == 'inventory' %}aria-current="page"{% endif %}>Inventory</a>
+<a class="admin" href="{% url 'admin:index' %}">Admin</a></nav></header>
+<main><div class="heading"><div><small>NETWORK OPERATIONS</small><h1>{% block heading %}Fleet overview{% endblock %}</h1></div>
+<a class="button primary" href="{% url 'admin:devices_device_add' %}">+ Add Device</a></div>{% block content %}{% endblock %}</main></body></html>
