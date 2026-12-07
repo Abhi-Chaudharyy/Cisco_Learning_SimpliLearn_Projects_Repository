@@ -10,3 +10,4 @@
 | 6 | React Device Management | [project6-react-device-management](project6-react-device-management/) |
 | 7 | Advanced SQLite Analytics | [project7-advanced-sqlite-analytics](project7-advanced-sqlite-analytics/) |
 | 8 | Django Fundamentals & Admin | [project8-django-fundamentals-admin](project8-django-fundamentals-admin/) |
+| 9 | Employee CRUD with FastAPI, MySQL & HTTP Basic Authentication | [Fullstack_security_project](Fullstack_security_project/) |
