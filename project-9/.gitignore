@@ -1,0 +1,6 @@
+# Local MySQL data and exports
+/mysql-data/
+*.ibd
+*.sql
+*.sql.gz
+*.dump
